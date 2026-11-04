@@ -1,7 +1,7 @@
 ---
 title: "The Metagenome of Black Band Disease"
-author: "Your Name"
-date: "`r Sys.Date()`"
+author: "Ritu Krishna Raju"
+date: "04/11/2026"
 output:
   html_document:
     toc: true
@@ -28,33 +28,44 @@ fix any errors there.
 
 If you add a step file, add a heading and a child chunk for it below.
 -->
+## Background 
+BBD is a polymicrobial coral disease
 
-# Assembly
+## Results
+The most abundant and best assembled taxa in the BBD metagenome were
+
+
+## Discussion
+This helps us understand an imp coral disease and improves on previous efforts
+
+## Processing Log 
+
+### Assembly
 
 ```{r, child = "01_assembly.Rmd"}
 ```
 
-# Binning
+### Binning
 
 ```{r, child = "02_binning.Rmd"}
 ```
 
-# Bin quality
+### Bin quality
 
 ```{r, child = "03_bin_quality.Rmd"}
 ```
 
-# Taxonomy
+### Taxonomy
 
 ```{r, child = "04_taxonomy.Rmd"}
 ```
 
-# Gene annotation
+### Gene annotation
 
 ```{r, child = "05_gene_annotation.Rmd"}
 ```
 
-# Metabolic pathways
+### Metabolic pathways
 
 ```{r, child = "06_metabolic_pathways.Rmd"}
 ```

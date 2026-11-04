@@ -17,6 +17,77 @@ knitr::opts_hooks$set(engine = function(options) {
 })
 ```
 
+```{bash}
+cd ~/bbd-metagenome/minpath
+
+#Inputs for minpath will be prepared for each bin based on the prokka .tsv file. Start by looking at the .tsv file for a single bin
+head ../prokka/matabat.27/matabat.27.tsv
+#You should see 9 genes displayed. Many will be missing annotations (called hypothetical protein) but some will have a gene name (eg manA), an EC (Enzyme Commission) number (eg 5.3.1.8), a COG (Clusters of Orthologous Genes) id (eg COG1482) and a protein name (eg Mannose-6-phosphate isomerase ManA).
+
+#For input to minpath we only want to keep a unique ID for each gene (column 1) and its EC number (column 5). We can transform the tsv into this format using awk like this
+head ../prokka/matabat.27/matabat.27.tsv | awk -F '\t' '{print $1,$5}' # -F '\t' to tell awk that our input is tab separated
+
+#We also want to filter the output to only include lines with an EC number
+head ../prokka/matabat.27/matabat.27.tsv | awk -F '\t' '$5{print $1,$5}'
+
+#we need to ensure that the output is tab separated and we also need to remove the header line
+head ../prokka/matabat.27/matabat.27.tsv | awk -F '\t' '$5{OFS="\t";print $1,$5}' | grep -v '^locus'
+
+#This of course only processes the first 10 lines … we need to change head to cat to include all genes
+cat ../prokka/matabat.27/matabat.27.tsv | awk -F '\t' '$5{OFS="\t";print $1,$5}' | grep -v '^locus'
+
+# we send the output to a file so that it can be used as input to minpath
+cat ../prokka/matabat.27/matabat.27.tsv | awk -F '\t' '$5{OFS="\t";print $1,$5}' | grep -v '^locus' > matabat.27.ec
+
+#run minpath on this file 
+minpath -ec matabat.27.ec -report matabat.27.ec.report -details matabat.27.ec.details
+
+#Take a look at the top few lines of output
+head matabat.27.ec.report 
+
+#prokka is done you can run the following code to prepare minpath inputs for all bins
+while read bin;do 
+  cat ../prokka/$bin/${bin}.tsv | awk -F '\t' '$5{printf("%s\t%s\n", $1,$5)}' | grep -v '^locus' > ${bin}.ec 
+done < ../checkm/bbd_topbins.txt
+#run minpath on every bin
+while read bin;do 
+  minpath -ec ${bin}.ec -report ${bin}.ec.report -details ${bin}.ec.details
+done < ../checkm/bbd_topbins.txt
+
+#The first pathway is named photosynthesis light reactions and has the metacyc code PWY-101. This pathway includes the essential components of photosynthesis that occur in light, Photosystem I and Photosystem II.
+#Use the following command to search for this pathway across all the bins
+grep 'PWY-101' *.ec.report
+#fam-found: how many of the pathway’s enzymes (EC numbers) were found in that bin
+#fam0 (or a similar “total” field): how many enzymes the pathway has in total
+#naive: 1 if at least one gene from the pathway was found
+#minpath: 1 if MinPath kept the pathway in its minimal set, meaning the pathway is supported by enough genes to be considered present, not just a stray hit
+
+#Question 4.1
+##How many bins contain at least one gene from this pathway? 5
+##Which bin has all of the genes (ie a complete pathway)? matabat.31.ec
+##For which bins does minpath keep the pathway (minpath 1)? matabat.29.ec & matabat.31.ec
+
+#Cross reference your results with the output from gtdbtk to see the taxonomy of bins containing this pathway. 
+#Photosynthesis light reactions are expected in cyanobacteria and are rare elsewhere.
+#checkm results showed matabat.31 with cyanobacteria lineage, complete pathway..
+
+grep 'matabat.31' ../gtdbtk/gtdbtk.bac120.summary.tsv #the only cyanobacteria; Roseofilum reptotaenium_A
+grep 'matabat.29' ../gtdbtk/gtdbtk.bac120.summary.tsv #Vallitaleacea, Clostridia (family only)
+grep 'matabat.3' ../gtdbtk/gtdbtk.bac120.summary.tsv #Desulforegulaceae, Desulfobacterota (family only)
+grep 'matabat.45' ../gtdbtk/gtdbtk.bac120.summary.tsv #Flavobacteriaceae, genus DT-34 (no species)
+grep 'contig.118' ../gtdbtk/gtdbtk.bac120.summary.tsv #Bernardetiaceae, UBA2561 sp002340355
+#others may have had a single shared enzyme but they do not carry the oxygenic photosynthesis machinery in this pathway. 
+
+
+#second pathway is a little less obviously named. It is called superpathway of tetrathionate reduction and has metacyc code PWY-5360 
+grep 'PWY-5360' *.ec.report
+grep 'matabat.60' ../gtdbtk/gtdbtk.bac120.summary.tsv
+
+#Question 4.2
+##How many bins contain the pathway PWY-5360? 1
+##What order (in a taxonomic sense) do these bins belong to? Are they in the same family? Campylobacterales
+##How strong is the evidence that these bins really have this pathway? Look at the fam-found and minpath columns. Weak; 1 enzyme out of 3; minpath dropped the pathway from its minimal explanation, meaning the single hit is better accounted for by other pathways
+```
 <!--
 Explain what this step does and why, and copy each command you ran into a
 bash chunk. R chunks run from the top of the repository.

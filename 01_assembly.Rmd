@@ -1,7 +1,7 @@
 ---
 title: "BBD Metagenome: Assembly"
-author: "Your Name"
-date: "`r Sys.Date()`"
+author: "Ritu Krishna Raju"
+date: "04/11/2026"
 output:
   github_document:
     html_preview: false
@@ -17,9 +17,32 @@ knitr::opts_hooks$set(engine = function(options) {
 })
 ```
 
+```{bash}
+#Change directory into flye and then make a symbolic link to the bbd read data
+cd ~/bbd-metagenome/flye
+ln -s /pvol/data/metagenome_assembly/bbd_0.1.fastq.gz .
+
+#new shell script called run_flye_bbd.sh and save it inside your flye directory.
+
+#submit job
+sbatch run_flye_bbd.sh
+
+#check that it worked
+sacct -j 519 --format=JobID,State,MaxRSS,Elapsed
+
+#finished assembly 
+ls -l bbd/assembly.fasta
+#-rw-r--r-- 1 jc782427 jc782427 67865467 Nov  3 23:47 bbd/assembly.fasta
+```
 <!--
 Explain what this step does and why, and copy each command you ran into a
 bash chunk. R chunks run from the top of the repository.
 -->
-
 Assembly of the BBD nanopore reads with Flye. Commands for this step were run in `flye/`.
+
+Flye was run with the slurm script, Job ID-519 [run_flye_bbd.sh](flye/run_flye_bbd.sh)
+
+It ran for 51:56 mins
+
+flye job was confirmed using sacct and it showed "COMPLETED" status 
+

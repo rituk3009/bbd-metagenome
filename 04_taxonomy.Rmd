@@ -17,6 +17,34 @@ knitr::opts_hooks$set(engine = function(options) {
 })
 ```
 
+```{bash}
+cd ~/bbd-metagenome/gtdbtk
+
+#For each of the topbins we want to copy a file corresponding to that bin into our `genomes` folder.
+#build up the command in steps. First just get the while loop working
+while read bin;do echo $bin;done < ../checkm/bbd_topbins.txt
+#used echo $bin to simply print the name of the bin. We need to turn this bin name into a path specifying the fasta file for the bin. So for every bin we need to prepend the path to its folder ../metabat/bins_bbd/ and then append the file extension .fa
+while read bin;do echo "../metabat/bins_bbd/${bin}.fa";done < ../checkm/bbd_topbins.txt
+#ready to perform copy
+while read bin;do cp "../metabat/bins_bbd/${bin}.fa" genomes;done < ../checkm/bbd_topbins.txt
+
+#check
+ls genomes
+
+#These bins form input for gtdbtk. We can now run the classification workflow.
+#create slurm script `run_gtdbtk.sh`
+#submit job 
+sbatch run_gtdbtk.sh
+#jobid 564
+
+#sacct=completed in 43:36 mins
+
+#check summary 
+ls -l out/gtdbtk.bac120.summary.tsv
+
+#copy the summary up into the gtdbtk folder. Git ignores everything inside out, but it can see a .tsv file saved directly in gtdbtk, so this lets you add the summary to your repository.
+cp out/gtdbtk.bac120.summary.tsv .
+```
 <!--
 Explain what this step does and why, and copy each command you ran into a
 bash chunk. R chunks run from the top of the repository.

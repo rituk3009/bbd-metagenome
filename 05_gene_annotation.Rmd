@@ -17,6 +17,29 @@ knitr::opts_hooks$set(engine = function(options) {
 })
 ```
 
+```{bash}
+cd ~/bbd-metagenome/prokka
+
+#running prokka for a single bin.
+#pick a test bin
+cat ../checkm/bbd_topbins.txt #list bins
+bin=matabat.27
+prokka --cpus 2 --outdir $bin --prefix $bin  ../metabat/bins_bbd/${bin}.fa
+
+#if it works you should end up with a folder called metabat.5. List the contents of this folder
+ls matabat.27
+#most interested in the .tsv file with the name of each gene and its inferred name and functional info 
+
+#ready to run prokka on all the metagenomes
+#new shell script `run_prokka.sh`
+#submit job 
+sbatch run_prokka.sh
+#jobid 565
+tail ../prokka/slurm-565.out
+#finished prokk ain last line
+#sacct completed in 35:59 mins
+
+```
 <!--
 Explain what this step does and why, and copy each command you ran into a
 bash chunk. R chunks run from the top of the repository.
