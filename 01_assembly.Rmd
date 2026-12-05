@@ -6,7 +6,6 @@ output:
   github_document:
     html_preview: false
 ---
-
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 # Bash chunks are a record of commands you ran in the Terminal. Knitting shows
@@ -16,33 +15,124 @@ knitr::opts_hooks$set(engine = function(options) {
   options
 })
 ```
+### Background
+Metagenomics allows the investigation of genetic material recovered directly form environmnetal samples, enabling the study of microbial communities without the need to culture individual organisms. This approach is particularly useful for investigating complex microbial communities such as those associated with Black Band Diesease (BBD) in corals.
+
+Metagenome assembly involves reconstructing longer continuous DNA sequences, known as contigs, from shorter or overlapping sequencing reads. these contigs provide a foundation for identifying microbial genomes, investigating taxonomic diversity, and characterising the functional potential of the microbial community. 
+
+In this workshop, Oxford Nanopore long-read sequencing data from a BBD microbial community were assembled using Flye, a genome assembler that is designed to read long sequences. This kid if sequencing can help resolve repititive genomic regions and improve assembly continuity, potentially enabling the reconstruction of more complete microbial genomes.
+
+Flye was run in metagenomic mode to account for the prsence of multiple organisms with potentially different sequencing coverage levels. The resulting assembly provides the sequence data required for downstream genome binning, taxonomic classification, and functional annotation. 
+
+### Objectives 
+The aim of this analysis was to reconstruct genomic sequences form Oxford Nanopore reads obtained from a Balck Band Disease microbial community. 
+
+The obejctives were:
+1. Assemble the BBD metagenomic sequencing reads into contigs using Flye.
+2. Execute the assembly on a high-performance computing cluster using a SLURM batch script.
+3. Assess assembly continuity using metrics including total assembly length, number of contigs, mean contig length, N50, and maximum contig length. 
+4. Evaluate the suitability and limitations of the resulting assembly for further metagenomic analysis. 
+
+### Methodology
+#### Preparing the sequencing data
+
+the working directly was changed to flye, where the assembly was performed. a symbolic link was created to the compressed BBD sequencing dataset `bbd_0.1.fastq.gz`.
+
+Creating a symbolic link allows the sequencing data to be accessed from working directory without duplicating the original file, reducing unnecessary storage use.
+```{bash}
+cd ~/bbd-metagenome/flye
+
+ln -s /pvol/data/metagenome_assembly/bbd_0.1.fastq.gz .
+```
+#### Configuring the Flye assembly 
+A SLURM batch script [run_flye_bbd.sh](flye/run_flye_bbd.sh) was used to execute Flye on the computing cluster. The script requested 12 CPUs, 20 GB of memory, and a maximum runtime of 720 minutes. 
+
+Flye was configured using the following parameters:
+--nano-hq: Specifies high-quality Oxford Nanopore sequencing reads as the input.
+
+1. --threads 12: Allocates 12 CPU threads for the assembly.
+
+2. --out-dir bbd: Specifies the directory in which the assembly outputs are stored.
+
+3. --meta: Enables metagenomic assembly mode, which is designed to handle sequencing reads from multiple organisms with potentially uneven abundance and coverage.
+
+The script also recorded the start and finish times of the assembly process. 
 
 ```{bash}
-#Change directory into flye and then make a symbolic link to the bbd read data
-cd ~/bbd-metagenome/flye
-ln -s /pvol/data/metagenome_assembly/bbd_0.1.fastq.gz .
+#!/bin/bash
+#SBATCH --time=720
+#SBATCH --cpus-per-task=12 --mem=20gb
 
-#new shell script called run_flye_bbd.sh and save it inside your flye directory.
+echo "Starting flye bbd in $(pwd) at $(date)"
 
-#submit job
+flye --nano-hq bbd_0.1.fastq.gz --threads 12 --out-dir bbd --meta
+
+echo "Finished flye bbd in $(pwd) at $(date)"
+```
+#### Sumbmitting and monitoring the assembly 
+The Flye batch script was submitted to the computing cluster using sbatch, which schedules the assembly as a SLURM job.
+
+The status of the submitted job was subsequently examined using sacct, which provides information about job completion, elapsed time, and memory usage. 
+
+The assembly was assigned Job ID 519 and completed successfully with a reported runtime of 51 minutes and 56 seconds. This confirmed that the assembly process finished without a reported SLURM job failure. 
+
+```{bash}
 sbatch run_flye_bbd.sh
 
-#check that it worked
 sacct -j 519 --format=JobID,State,MaxRSS,Elapsed
-
-#finished assembly 
-ls -l bbd/assembly.fasta
-#-rw-r--r-- 1 jc782427 jc782427 67865467 Nov  3 23:47 bbd/assembly.fasta
 ```
-<!--
-Explain what this step does and why, and copy each command you ran into a
-bash chunk. R chunks run from the top of the repository.
--->
-Assembly of the BBD nanopore reads with Flye. Commands for this step were run in `flye/`.
+#### Verifying the assembly output 
+Following successful job completion, the presence of the assebled FASTA file was verified using ls -l. 
 
-Flye was run with the slurm script, Job ID-519 [run_flye_bbd.sh](flye/run_flye_bbd.sh)
+The resulting assembly.fasta file contained the assembled contig sequences and was approximately 67.9 MB in file size. The existence of this output confirmed that Flye generated an assembly file for subsequent analysis. 
+```{bash}
+ls -l bbd/assembly.fasta
+```
+#### Calculating assembly statistics
+Assembly statistics were calculated using assembly-stats to evaluate the length distribution and continuity of the reconstructed contigs.
 
-It ran for 51:56 mins
+The analysis reported the total assembled sequence length, number of contigs, mean and maximum contig lengths, and Nx statistics. These metrics provide an initial assessment of assembly fragmentation and continuity, although they do not independently establish sequence accuracy or genome completeness. 
+```{bash}
+cd ~/bbd-metagenome/flye/bbd
+assembly-stats assembly.fasta
+```
+### Results
+The Flye assembly generated 7,955 contigs, with a total assembled length of 66,648,389 bp (66.65 Mb). The mean contig length was 8,378.18 bp, while the largest contig was 4,706,701 bp (4.71 Mb).
+
+The assembly had an N50 of 13,004 bp, indicating that 50% of the total assembled sequence was contained in contigs of at least this length. The N60, N70, N80, and N90 values were 9,062 bp, 6,648 bp, 4,764 bp, and 3,010 bp, respectively.
+
+The shortest contig was 339 bp. No ambiguous nucleotides (N) or assembly gaps were reported.
+
+
+#### Assembly statistics
 
 flye job was confirmed using sacct and it showed "COMPLETED" status 
 
+### Assembly statistics
+
+| Assembly metric | Value |
+|:----------------|------:|
+| Total assembly length | 66,648,389 bp |
+| Number of contigs | 7,955 |
+| Mean contig length | 8,378.18 bp |
+| Largest contig | 4,706,701 bp |
+| N50 | 13,004 bp |
+| N60 | 9,062 bp |
+| N70 | 6,648 bp |
+| N80 | 4,764 bp |
+| N90 | 3,010 bp |
+| Shortest contig | 339 bp |
+| Ambiguous bases (N) | 0 |
+| Assembly gaps | 0 |
+
+### Interpretation
+
+The Flye assembly successfully reconstructed 66.65 Mb of sequence data from the BBD metagenome. However, the distribution of contig lengths suggests considerable variation in assembly continuity.
+
+The largest contig was approximately 4.71 Mb, demonstrating that Flye was capable of reconstructing long genomic sequences from the Nanopore reads. Nevertheless, the relatively low N50 of 13,004 bp and the presence of 7,955 contigs suggest that much of the metagenome remained fragmented.
+
+This fragmentation may reflect the complexity of the BBD microbial community, differences in microbial abundance and sequencing coverage, or challenges associated with assembling closely related genomes and repetitive sequences. However, these factors cannot be confirmed from the assembly statistics alone.
+
+The absence of ambiguous bases and reported gaps indicates that the assembled contigs did not contain unresolved regions represented by N characters. This does not necessarily indicate high sequence accuracy, as nucleotide-level errors and potential misassemblies require additional assessment.
+
+Overall, the assembly provides a foundation for downstream metagenomic analysis. The presence of long contigs may facilitate the recovery of relatively complete microbial genomes, while the numerous shorter contigs could complicate genome binning and functional annotation. Further evaluation using bin completeness and contamination statistics will be necessary to determine the quality of the reconstructed microbial genomes. 

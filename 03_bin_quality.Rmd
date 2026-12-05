@@ -1,7 +1,7 @@
 ---
 title: "BBD Metagenome: Bin Quality"
-author: "Your Name"
-date: "`r Sys.Date()`"
+author: "Ritu Krishna Raju"
+date: "03/11/2026"
 output:
   github_document:
     html_preview: false
@@ -16,47 +16,134 @@ knitr::opts_hooks$set(engine = function(options) {
   options
 })
 ```
+### Background 
+After metagenome assembly and binning, the quality of the resulting genomes needs to be assessed. Binning groups contigs that are predicted to come from the same organism, but the reulting bins may differ in completeness and contamination. 
 
+Completeness estimates how much of the expected genomic information is represented in the bin, while contamination estimates the presence of genomic sequneces belonging to other organisms. 
+
+CheckM was used to assess these factors.
+
+### Objectives
+The objectives of this step are:
+1. Identify the longest contig that was not included in the MetaBAT2 bins.
+2. Add the missing contig to the bin collection.
+3. Assess completeness and contamination using CheckM.
+4. Identify bins with >15% completeness.
+5. Generate a list of selected bins for further analysis.
+
+### Methodology 
+
+#### 1. Preparing the working directory
+Navigate to the `checkm` directory within the BBD metagenome project.
 ```{bash}
 cd ~/bbd-metagenome/checkm
+```
+#### 2. Identifying and adding the longest contig 
+MetaBAT2 does not recognise the longest contig, therefore, it needs to be manually added to the bin collection. 
+the `bioawk` command is used to display the lengths of all contigs sorted in ascending order. 
+```{bash}
+cat ../flye/bbd/assembly.fasta | bioawk -c fastx '{print length($seq),$name}' | sort -n
+```
+The longest contig is `contig_118`, with a length f 4,706,701 bp.
 
-#display the lengths of all contigs from shortest to longest. Locate the longest contig and add it to the bins because metabat does not recognize the longest contig
-
-#Longest contig: contig_118, 4706701
-
-#create a bin for this contig
+This contig now needs to be extyracted from the original Flye assesmbly and added to the bin collection.
+```{bash}
 samtools faidx ../flye/bbd/assembly.fasta contig_118 > ../metabat/bins_bbd/contig_118.fa
-#add to metabat
+#adding all bins to th CheckM working directory
 cp ../metabat/bins_bbd/*.fa bins_bbd/
+```
+#### 3. Running CheckM
+CheckM will be used to estimate the completeness and contamination of each bin. 
 
-#create slurm script for checkm run `run_checkm_bbd.sh`
-#submit checkm job
+A SLURM script named `run_checkm_bbd.sh` is created to run the analysis.
+```{bash}
+#!/bin/bash
+#SBATCH --time=60
+#SBATCH --cpus-per-task=6 --mem=40gb
+
+echo "Starting checkm in $(pwd) at $(date)"
+
+shopt -s expand_aliases
+alias checkm='apptainer run -B /pvol/:/pvol /pvol/data/sif/checkm.sif checkm'
+
+checkm lineage_wf bins_bbd out -t 6 -x fa -f checkm_results_bbd.txt
+
+echo "Finished checkm in $(pwd) at $(date)"
+```
+The job is submitted using the `sbatch` command
+```{bash}
 sbatch run_checkm_bbd.sh
-
-#check
+```
+The job is monitored using the `sacct` command
+```{bash}
 sacct -j 556 --format=JobID,State,MaxRSS,Elapsed
-#completed
+```
+The CheckM job completed successfully with Job ID 556 and a runtime of approximately 13 minutes and 33 seconds. 
 
-#view results
+#### 4. Inspecting the CheckM results
+The output file is inspected to examine the completeness and contamination estimates for each bin.
+```{bash}
+#view the first line
 head checkm_results_bbd.txt
-head -n 20 checkm_results_bbd.txt #view more lines
+#view the first 20 lines
+head -n 20 checkm_results_bbd.txt 
+```
+The output includes the following information
+- - Bin identifier
+- Marker lineage
+- Number of genomes, markers and marker sets
+- Completeness
+- Contamination
+- Strain heterogeneity
+Completeness and contamination will be used to assess the bin quality.
 
-#we would like to focus on the most complete bins:  focus on bins with a completeness greater than 15%. To extract the bin IDs for these we can use awk. This command should print only the lines where the 13th column has a value greater than 15.
+For further analysis, bins with completeness greater than 15% will be selected.
+```{bash}
 cat checkm_results_bbd.txt | awk '$13>15'
-
-#we just want the bin ID not the entire line. To get this we can use the print command
+#this `awk` command will only print lines where the 13th column has a value >15. 
+```
+To extract only the bin ID and not the entire line 
+```{bash}
+#use the `print` command 
 cat checkm_results_bbd.txt | awk '$13>15{print $1}'
-
-#send this output to a file so that we can use it in the next step
+```
+The selected bins need to be saved into a separate file `bbd_topbins.txt`
+```{bash}
 cat checkm_results_bbd.txt | awk '$13>15{print $1}' > bbd_topbins.txt
 ```
-<!--
-Explain what this step does and why, and copy each command you ran into a
-bash chunk. R chunks run from the top of the repository.
--->
+### Results 
+CheckM successfully assessed the quality of the BBD metagenome bins. 
 
-Completeness and contamination of each bin, estimated with CheckM, and selection of the most complete bins for further analysis. Commands for this step were run in `checkm/`.
+Totally 75 entires were analysed: 74 MetaBAT2 bins and contig_118.
 
-slurm script: 556 job id
-checkm completed in 13:33 mins
-sacct completed
+Using a completeness threshold greater than 15%, 15 bins were selcted for further analysis. 
+
+#### Selected bin quality
+The completeness and contamination estimates for the selected bins are summarised below. 
+
+| Bin ID | Completeness (%) | Contamination (%) |
+|:---|---:|---:|
+| contig_118 | 97.62 | 1.64 |
+| matabat.31 | 97.56 | 0.67 |
+| matabat.45 | 57.07 | 1.18 |
+| matabat.1 | 34.48 | 0.00 |
+| matabat.60 | 30.28 | 0.00 |
+| matabat.21 | 28.18 | 0.13 |
+| matabat.48 | 26.12 | 1.42 |
+| matabat.64 | 26.09 | 0.41 |
+| matabat.29 | 22.60 | 0.00 |
+| matabat.27 | 22.41 | 0.00 |
+| matabat.70 | 21.55 | 0.00 |
+| matabat.3 | 21.43 | 0.00 |
+| matabat.20 | 20.90 | 0.00 |
+| matabat.34 | 20.87 | 0.00 |
+| matabat.30 | 15.52 | 0.00 |
+
+### Interpretation 
+CheckM showed considerable variation in the completeness of the recovered bins. Out of the 75, 15 had a completeness greater than 15%  and those will be used for further analysis. 
+
+The highest completeness values were observed in `contig_118` (97.62%) and `matabat.31` (97.56%). Both bins had relatively low contamination of 1.64% and 0.67% respectively. This suggests that they contain a substantial proportion of the expected genomic marker information. 
+
+The remaining selected bins had completeness values ranging from 15.52% - 57.07%. Even though their contamination values are low, the low complteness shows that they represent more fragmented or incomplete genetic information. 
+
+The >15% threshold allowed partially recovered bins to be retained for further analysis. However, these bins should not automatically be assumed to be high quality assembled genomes. Their completeness and contamination estimates need to be considered when interpreting the taxonomic and functional results obtained in later stages. 

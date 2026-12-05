@@ -1,7 +1,7 @@
 ---
 title: "BBD Metagenome: Taxonomy"
-author: "Your Name"
-date: "`r Sys.Date()`"
+author: "Ritu Krishna Raju"
+date: "04/11/2026"
 output:
   github_document:
     html_preview: false
@@ -16,38 +16,121 @@ knitr::opts_hooks$set(engine = function(options) {
   options
 })
 ```
+### Background
+After genome binning and quality assessment, taxonomic classification can be used to identify the microorganisms represented in the assembled genomes.
 
+GTDB-Tk (Genome Taxonomy Database Toolkit) is a bioinformatics tool used to assign taxonomic calssifications to bacterial and archaeal genomes. It compares genome sequences against reference genomes in the Genome Taxonomy Database (GTDB) to determine their evolutionary relationships and taxonomic placement. 
+
+GTDB-Tk was used to classify the selected bins recovered from the BBD metagenome. This provides information about the microbial groups present in the sample and allows their potential ecological roles to be investigated. 
+
+### Objectives 
+The objectives of this step are:
+1. Retrieve the selected bins identified during CheckM quality assessment.
+2. Prepare the genome FASTA files for taxonomic classification.
+3. Run GTDB-Tk.
+4. Identify the taxonomic classifications assigned to the genomes.
+5. Examine the taxonomic diversity represented in the BBD metagenome. 
+
+### Methodology 
+
+#### 1. Prepare the working directory 
+Navigate to the `gtdbtk` working directory.
 ```{bash}
 cd ~/bbd-metagenome/gtdbtk
-
-#For each of the topbins we want to copy a file corresponding to that bin into our `genomes` folder.
-#build up the command in steps. First just get the while loop working
+```
+#### 2. Preparing the selected genomes
+The bin identifiers selected during CheckM quality assessment were stored in `bbd_topbins.txt`. 
+```{bash}
 while read bin;do echo $bin;done < ../checkm/bbd_topbins.txt
-#used echo $bin to simply print the name of the bin. We need to turn this bin name into a path specifying the fasta file for the bin. So for every bin we need to prepend the path to its folder ../metabat/bins_bbd/ and then append the file extension .fa
+#this command is used to inspect the selected bin identifiers
+```
+Corresponding FASTA file paths are generated
+```{bash}
 while read bin;do echo "../metabat/bins_bbd/${bin}.fa";done < ../checkm/bbd_topbins.txt
-#ready to perform copy
+#used echo $bin to simply print the name of the bin. We need to turn this bin name into a path specifying the fasta file for the bin. So for every bin we need to prepend the path to its folder ../metabat/bins_bbd/ and then append the file extension .fa
+```
+The selected FASTA files need to be copied into the `genomes` directory
+```{bash}
 while read bin;do cp "../metabat/bins_bbd/${bin}.fa" genomes;done < ../checkm/bbd_topbins.txt
-
 #check
 ls genomes
+```
+#### 3. Running GTDB-Tk
+GTDB-Tk is run using a SLURM job script named `run_gtdbtk.sh`.
+```{bash}
+#!/bin/bash
+#SBATCH --time=120
+#SBATCH --cpus-per-task=2 --mem=56gb
 
-#These bins form input for gtdbtk. We can now run the classification workflow.
-#create slurm script `run_gtdbtk.sh`
-#submit job 
+echo "Starting gtdbtk in $(pwd) at $(date)"
+
+shopt -s expand_aliases
+alias gtdbtk='apptainer run -B /pvol:/pvol,/pvol/data/mg/gtdbtkdata/release207_v2/:/refdata /pvol/data/sif/gtdbtk.sif'
+
+gtdbtk classify_wf -x fa --cpus 2 --genome_dir genomes --out_dir out --skip_ani_screen
+
+echo "Finished gtdbtk in $(pwd) at $(date)"
+```
+Job is submitted using the `sbatch` command 
+```{bash}
 sbatch run_gtdbtk.sh
-#jobid 564
-
-#sacct=completed in 43:36 mins
-
-#check summary 
+```
+Checked using `sacct` command 
+```{bash}
+sacct -j 564 --format=JobID,State,MaxRSS,Elapsed
+```
+#### 4. Retrieving the texonomic summary 
+The bacterial classification summary file is located in the output directory 
+```{bash}
 ls -l out/gtdbtk.bac120.summary.tsv
-
-#copy the summary up into the gtdbtk folder. Git ignores everything inside out, but it can see a .tsv file saved directly in gtdbtk, so this lets you add the summary to your repository.
+```
+The summary file is copied into the main working directory 
+```{bash}
 cp out/gtdbtk.bac120.summary.tsv .
 ```
-<!--
-Explain what this step does and why, and copy each command you ran into a
-bash chunk. R chunks run from the top of the repository.
--->
+### Results 
+GTDB-Tk generated taxonomic classifications for the 15 selected bins from the BBD metagenome. 
 
-Taxonomic classification of the most complete bins with GTDB-Tk. Commands for this step were run in `gtdbtk/`.
+The results identified representatives from 5 major bacterial phyla:
+-Bacteroidota
+-Cyanobacteria
+-Campylobacterota
+-Desulfobacterota
+-Firmicutes_A
+
+#### Taxonomic classification of selected genomes 
+
+| Bin ID | Phylum | Lower-level classification |
+|:---|:---|:---|
+| contig_118 | Bacteroidota | Cytophagales; UBA2561 |
+| matabat.1 | Campylobacterota | Campylobacterales; Halarcobacter |
+| matabat.20 | Desulfobacterota | Desulfobacterales; Desulforegulaceae |
+| matabat.21 | Desulfobacterota | Desulfobacterales; Desulforegulaceae |
+| matabat.27 | Desulfobacterota_I | Desulfovibrionales; Maridesulfovibrio |
+| matabat.29 | Firmicutes_A | Clostridia; Vallitaleaceae |
+| matabat.3 | Desulfobacterota | Desulfobacterales; Desulforegulaceae |
+| matabat.30 | Unclassified | Unclassified Bacteria |
+| matabat.31 | Cyanobacteria | Cyanobacteriales; Roseofilum |
+| matabat.34 | Campylobacterota | Campylobacterales; Sulfurospirillum_A |
+| matabat.45 | Bacteroidota | Flavobacteriales; DT-34 |
+| matabat.48 | Firmicutes_A | Peptostreptococcales; JABXKX01 |
+| matabat.60 | Campylobacterota | Campylobacterales; Halarcobacter |
+| matabat.64 | Bacteroidota | Flavobacteriales; Winogradskyella |
+| matabat.70 | Campylobacterota | Campylobacterales; Poseidonibacter |
+
+The classifications indicate that several bins could be assigned to a genus, while others were classified only to family or higher taxonomic levels. 
+
+#### Significant taxonomic assignments 
+2 of the most complete entries from the CheckM assessment had particularly informative classifications. 
+
+- `contig_118` was classified as *UBA2561 sp002340355*, within the phylum Bacteroidota. 
+- `matabat.31` was classified as *Roseofilum reptotaenium_A*, within the phylum Cyanobacteria. 
+
+### Intepretation
+GTDB-Tk identified taxonomic diversity among the selected BBD metagenome bins, with representatives from 5 phyla. 
+
+Cyanobacteria were represented by `matabat.31`, which was classified as *Roseofilum reptotaenium_A*. This is particularly relevant to the study of black band disease because cyanobacteria are important components of the microbial mat assiciated with BBD. 
+
+The identification of several bins belonging to Desulfobacteria is also notable. This group includes bacteria associated with sulfate reduction, a metabolic process relevant to the anoxic condtitions within black band disease microbial mats. However, taxonomic classification alone does not mean the these bins were activiely performing sulfate reduction. 
+
+Not all bins could be classified to species level. Some were assigned only to higher taxonomic groups . 

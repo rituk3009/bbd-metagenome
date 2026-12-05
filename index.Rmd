@@ -10,62 +10,273 @@ output:
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
-# Bash chunks are a record of commands you ran in the Terminal. Knitting shows
-# them but doesn't run them again.
 knitr::opts_hooks$set(engine = function(options) {
   if (options$engine == "bash") options$eval <- FALSE
   options
 })
-# Every step file has a chunk called setup, so allow the same label more than once
 options(knitr.duplicate.label = "allow")
 ```
+# Background 
+Black band disease (BBD) is a polymicrobial coral disease characterised by a dark microbial mat that migrates across coral colonies, causing the death of underlying coral tissue. The disease is associated with a complex microbial community dominated by filamentous cyanobacteria, along with sulphur-cycling bacteria, heterotrophic bacteria, archaea and other microorganisms (Sato et al., 2016).
 
-<!--
-This file joins all of the step files into one web page. Knit it to make
-index.html, a single file you can open in a browser or upload. Each step file
-is knitted again as part of this page, so knit each one on its own first and
-fix any errors there.
+The microbial interactions within the BBD mat contribute to the development of conditions that can harm coral tissue. Cyanobacteria perform photosynthesis and fix carbon, producing organic compounds that can be utilised by other microorganisms. The degradation of this organic matter by heterotrophic bacteria contributes to oxygen depletion within the mat, creating anaerobic conditions that favour sulphate-reducing bacteria. These bacteria produce hydrogen sulphide, which is toxic to coral tissue and contributes to disease progression (Sato et al., 2016; Sato et al., 2017).
 
-If you add a step file, add a heading and a child chunk for it below.
--->
-## Background 
-BBD is a polymicrobial coral disease
+The cyanobacterium *Roseofilum reptotaenium* is a key member of BBD microbial communities. Sato et al. (2017) demonstrated that photosynthetic carbon fixation and sulphur metabolism are important processes within BBD lesions. Organic compounds produced by cyanobacteria can support the metabolism of sulphate-reducing microorganisms, contributing to the production of hydrogen sulphide (Sato et al., 2017; Hung et al., 2026).
 
-## Results
-The most abundant and best assembled taxa in the BBD metagenome were
+Despite advances in understanding BBD microbial communities, reconstructing the genomes of individual organisms remains challenging. Short-read sequencing can produce fragmented assemblies, making it difficult to recover complete genomes, especially from less abundant members of the microbial community. Better metagenome assembly and genome binning can help recover more complete microbial genomes and provide greater insight into the metabolic capabilities of organisms within the BBD mat (Sato et al., 2017; Hung et al., 2026).
+
+This study used a metagenomic workflow to assemble and analyse a BBD microbial community. Long-read sequencing data were assembled using Flye, followed by genome binning, quality assessment, taxonomic classification and functional annotation. The objectives were to assess assembly quality, identify the major taxonomic groups represented in the recovered bins, and investigate the potential metabolic pathways associated with the microbial community.
+
+# Results
+## Metagenome assembly
+The BBD metagenomic reads were assembled using Flye. Flye uses a repeat graph approach to assemble long, error-prone sequencing reads (Kolmogorov et al., 2019). The resulting assembly contained 7,955 contigs, with a total assembly length of 66.65 Mb.
+
+The assembly N50 was 13,004 bp, meaning that 50% of the total assembly length was contained in contigs of at least this length. The largest contig was 4.71 Mb, while the shortest contig was 339 bp. The assembly contained no ambiguous bases (N) or gaps.
+
+**Table 1. Summary statistics of the BBD metagenome assembly generated using Flye.**
+
+| Assembly metric | Result |
+|---|---:|
+| Total assembly length | 66,648,389 bp |
+| Number of contigs | 7,955 |
+| Mean contig length | 8,378 bp |
+| Largest contig | 4,706,701 bp |
+| Shortest contig | 339 bp |
+| N50 | 13,004 bp |
+| N60 | 9,062 bp |
+| N70 | 6,648 bp |
+| N80 | 4,764 bp |
+| N90 | 3,010 bp |
+| Ambiguous bases | 0 |
+| Contigs reported as circular | 201 |
+
+The assembly graph was visualised using Bandage, a tool for interactive visualisation of de novo genome assembly graphs (Wick et al., 2015).
+
+```{r bandage-graph, echo=FALSE, out.width="100%", fig.cap="Figure 1. Bandage visualisation of the Flye BBD metagenome assembly graph. The graph illustrates the connectivity and fragmentation of the assembled sequences."}
+knitr::include_graphics("bandage_graph.png")
+```
+
+The assembly contained many large connected components along with multiple smaller contigs. This visual pattern is consistent with a fragmented metagenome assembly containing a mixture of long and short assembled sequences.
+
+## Genome binning and quality assessment
+
+MetaBAT2 was used to group assembled contigs into potential metagenome-assembled genomes (MAGs). MetaBAT2 uses sequence composition and coverage information to group contigs into bins (Kang et al., 2019). A total of 74 numbered bins were generated, containing 40,380,053 bp according to the MetaBAT2 output.
+
+CheckM was subsequently used to assess the completeness and contamination of the bins. CheckM estimates genome quality using lineage-specific marker genes (Parks et al., 2015). Fifteen bins with completeness greater than 15% were selected for downstream analyses. These included 14 numbered MetaBAT2 bins and one additional contig entry, `contig_118`, which was the longest contig that did not get processed by MetaBAT2.
+
+Two ebins showed particularly high completeness:
+
+- `matabat.31` had 97.56% completeness and 0.67% contamination.
+- `contig_118` had 97.62% completeness and 1.64% contamination.
+
+**Table 2. CheckM completeness and contamination of the 15 bins selected for downstream analysis.**
+
+| Bin | Completeness (%) | Contamination (%) |
+|---|---:|---:|
+| contig_118 | 97.62 | 1.64 |
+| matabat.31 | 97.56 | 0.67 |
+| matabat.45 | 57.07 | 1.18 |
+| matabat.1 | 34.48 | 0.00 |
+| matabat.60 | 30.28 | 0.00 |
+| matabat.21 | 28.18 | 0.13 |
+| matabat.48 | 26.12 | 1.42 |
+| matabat.64 | 26.09 | 0.41 |
+| matabat.29 | 22.60 | 0.00 |
+| matabat.27 | 22.41 | 0.00 |
+| matabat.70 | 21.55 | 0.00 |
+| matabat.3 | 21.43 | 0.00 |
+| matabat.20 | 20.90 | 0.00 |
+| matabat.34 | 20.87 | 0.00 |
+| matabat.30 | 15.52 | 0.00 |
+
+The two highly complete bins, `matabat.31` and `contig_118`, represent the strongest genome recoveries in this assembly. Most of the remaining bins had relatively low completeness, indicating that substantial portions of their genomes may not have been recovered.
+
+## Taxonomic classification
+
+GTDB-Tk was used to classify the 15 selected binss using the Genome Taxonomy Database. GTDB-Tk provides a standardised framework for classifying bacterial and archaeal genomes using phylogenomic information (Chaumeil et al., 2022).
+
+The results identified representatives of several bacterial groups, including Cyanobacteria, Bacteroidota, Campylobacterota, Desulfobacterota and Firmicutes_A.
+
+The most complete cyanobacterial bin, `matabat.31`, was classified as *Roseofilum reptotaenium_A*. The additional bin `contig_118` was classified as UBA2561 sp002340355 within Bacteroidota.
+
+**Table 3. Selected taxonomic classifications of the BBD metagenomic bins.**
+
+| Bin | Phylum | Lower-level classification |
+|---|---|---|
+| matabat.31 | Cyanobacteria | *Roseofilum reptotaenium_A* |
+| contig_118 | Bacteroidota | UBA2561 sp002340355 |
+| matabat.45 | Bacteroidota | DT-34 |
+| matabat.64 | Bacteroidota | *Winogradskyella* |
+| matabat.1 | Campylobacterota | *Halarcobacter* |
+| matabat.60 | Campylobacterota | *Halarcobacter* |
+| matabat.34 | Campylobacterota | *Sulfurospirillum_A* |
+| matabat.70 | Campylobacterota | *Poseidonibacter* |
+| matabat.20 | Desulfobacterota | Desulforegulaceae |
+| matabat.21 | Desulfobacterota | Desulforegulaceae |
+| matabat.3 | Desulfobacterota | Desulforegulaceae |
+| matabat.27 | Desulfobacterota_I | *Maridesulfovibrio* |
+| matabat.29 | Firmicutes_A | Vallitaleaceae |
+| matabat.48 | Firmicutes_A | JABXKX01 |
+| matabat.30 | Unclassified Bacteria | Unclassified |
+
+The taxonomic results demonstrate that the BBD metagenome contains several bacterial groups previously associated with microbial mat communities. In particular, the recovery of a highly complete *Roseofilum*-related genome is relevant to the photosynthetic component of BBD (Sato et al., 2017; Hung et al., 2026).
+
+These classifications describe the selected genome bins and should not be interpreted as quantitative estimates of the relative abundance of each taxon in the original microbial community.
+
+## Gene prediction and functional annotation
+
+Prokka was used to predict genes and assign functional annotations to the 15 selected bins. Prokka provides rapid annotation of prokaryotic genomes, including predicted protein-coding sequences and functional product descriptions (Seemann, 2014).
+
+A total of 21,179 protein-coding sequences (CDS) were identified, alongside 246 tRNA features, 21 rRNA features, 16 CRISPR features and 7 tmRNA features.
+
+Of the predicted CDS, 8,951 were assigned a product description other than "hypothetical protein", while 12,228 were classified as hypothetical proteins.
+
+**Table 4. Summary of genomic features identified by Prokka.**
+
+| Feature | Number |
+|---|---:|
+| Protein-coding sequences (CDS) | 21,179 |
+| tRNA | 246 |
+| rRNA | 21 |
+| CRISPR | 16 |
+| tmRNA | 7 |
+| CDS with a product description other than hypothetical protein | 8,951 |
+| Hypothetical proteins | 12,228 |
+
+Approximately 57.7% of the predicted protein-coding sequences were classified as hypothetical proteins. This indicates that a substantial proportion of the predicted proteins could not be assigned a specific product description through the annotation process.
+
+## Metabolic pathway inference
+
+MinPath was used to infer potential metabolic pathways based on the EC numbers identified through Prokka annotation. MinPath uses a parsimony-based approach to infer pathways from enzyme annotations (Ye & Doak, 2009). Two pathways were investigated: photosynthesis light reactions (PWY-101) and the superpathway of tetrathionate reduction (PWY-5360).
+
+### Photosynthesis light reactions (PWY-101)
+
+Five entries contained at least one enzyme associated with the photosynthesis light reactions pathway. However, only `matabat.31` contained all four enzyme families associated with the pathway.
+
+MinPath retained the pathway in `matabat.29` and `matabat.31`.
+
+**Table 5. Evidence for photosynthesis light reactions (PWY-101).**
+
+| Entry | Enzyme families detected | Total enzyme families | MinPath retained |
+|---|---:|---:|---|
+| contig_118 | 1 | 4 | No |
+| matabat.29 | 1 | 4 | Yes |
+| matabat.3 | 1 | 4 | No |
+| matabat.31 | 4 | 4 | Yes |
+| matabat.45 | 1 | 4 | No |
+
+The strongest evidence for photosynthesis was found in `matabat.31`, which was classified as *Roseofilum reptotaenium_A*. This is consistent with previous research identifying *Roseofilum* as an important photosynthetic member of BBD microbial communities (Sato et al., 2017).
+
+### Superpathway of tetrathionate reduction (PWY-5360)
+
+Only one entry, `matabat.60`, contained an enzyme associated with the tetrathionate reduction pathway. One of the three enzyme families was detected, and MinPath did not retain the pathway in its minimal pathway explanation.
+
+This indicates weak evidence for the presence of the complete pathway.
 
 
-## Discussion
-This helps us understand an imp coral disease and improves on previous efforts
+# Discussion
+## Assembly quality and comparison with previous studies
 
-## Processing Log 
+The Flye assembly produced a total of 66.65 Mb across 7,955 contigs, with an N50 of 13.0 kb. Although the assembly contained several large contigs, the relatively low N50 and large number of contigs indicate that the metagenome remained fragmented.
 
-### Assembly
+The assembly recovered two particularly complete entries, `matabat.31` and `contig_118`, with completeness values above 97%. However, most other entries had completeness below 35%, demonstrating that recovery varied substantially among members of the microbial community.
+
+Sato et al. (2017) used Illumina paired-end sequencing and Ray assembly to investigate microbial communities associated with cyanobacterial patches and BBD lesions. Their assembly and binning workflow recovered several microbial genomes, including the BBD-associated cyanobacterium *Roseofilum reptotaenium* (Cya2), which had 99.33% completeness and 0.2% contamination.
+
+The corresponding cyanobacteria entry in the present assembly, `matabat.31`, had 97.56% completeness and 0.67% contamination. Although completeness was slightly lower and contamination slightly higher than the Cya2 genome reported by Sato et al. (2017), both assemblies recovered highly complete genomes belonging to the same important BBD-associated cyanobacterial group.
+
+Sato et al. (2017) also recovered highly complete Bacteroidota-related bins. The additional entry `contig_118` in the present assembly was classified as UBA2561 sp002340355 within Bacteroidota and had 97.62% completeness and 1.64% contamination. This provides an interesting comparison with the Bacteroidota-related genomes recovered by Sato et al. (2017), although the taxonomic assignments we have do not confirm that these are the same organism or a direct genome match.
+
+More recently, Hung et al. (2026) recovered 28 near-complete BBD-derived MAGs using Oxford Nanopore long-read sequencing. Their study demonstrated the potential of long-read sequencing to recover highly complete genomes from BBD microbial communities and provided additional insight into microbial metabolism across day and night.
+
+The present assembly similarly recovered a highly complete *Roseofilum*-related genome and a highly complete Bacteroidota entry. However, the relatively low completeness of many other bins indicates that recovery of the wider microbial community remains a challenge.
+
+A direct comparison of all MAGs between the present assembly and published studies would require matching individual genomes using sequence similarity or average nucleotide identity (ANI). Only comparing taxonomic similarity is not enough to establish that two bins represent the same genome.
+
+## Microbial community composition and potential metabolic roles
+
+The taxonomic results identified several groups previously associated with BBD microbial communities. The recovery of *Roseofilum reptotaenium_A* is particularly important because cyanobacteria are considered major contributors to photosynthetic carbon fixation within BBD lesions (Sato et al., 2017).
+
+Sato et al. (2017) demonstrated that photosynthesis and carbon fixation are important metabolic processes within BBD communities. Their findings suggest that organic compounds produced by cyanobacteria can support the metabolism of heterotrophic bacteria, including sulphate-reducing microorganisms. This interaction may contribute to the accumulation of hydrogen sulphide within the microbial mat.
+
+The high completeness of `matabat.31`, together with the detection of all four enzyme families associated with photosynthesis light reactions, provides strong genomic evidence for the photosynthetic potential of this bin. Its classification as *Roseofilum reptotaenium_A* is consistent with previous studies identifying this cyanobacterium as an important member of BBD lesions (Sato et al., 2017; Hung et al., 2026).
+
+The recovery of Desulfobacterota-related entries is also relevant to sulphur cycling. Entries `matabat.20`, `matabat.21` and `matabat.3` were classified within Desulforegulaceae, while `matabat.27` was classified within Desulfobacterota_I as *Maridesulfovibrio*.
+
+These groups are candidates for further investigation of sulphur metabolism. However, their relatively low CheckM completeness values mean that their genomes may be missing important genes. Their taxonomic classification alone does not confirm that they carry out sulphate reduction in the BBD mat.
+
+Sato et al. (2017) identified sulphate-reduction genes associated with Deltaproteobacteria in BBD lesions. Hung et al. (2026) also recovered Desulfovibrionaceae MAGs and investigated their contribution to sulphur metabolism. These studies provide a basis for investigating the Desulfobacterota-related entries recovered in the present assembly.
+
+Campylobacterota-related entries were also identified, including *Halarcobacter*, *Sulfurospirillum_A* and *Poseidonibacter*. Campylobacterales have been associated with sulphur metabolism in BBD communities, including sulphide oxidation and other sulphur transformations (Sato et al., 2017; Hung et al., 2026). However, the specific metabolic capabilities of the recovered entries would need to be established through examination of their functional annotations.
+
+## Functional annotation and metabolic pathways
+
+Prokka identified 21,179 protein-coding sequences, of which a substantial proportion were classified as hypothetical proteins. This indicates that many predicted proteins could not be assigned a specific description through the annotation process (Seemann, 2014).
+
+MinPath identified the photosynthesis light reactions pathway in five entries, but only `matabat.31` contained all four associated enzyme families. This result is consistent with its classification as *Roseofilum reptotaenium_A* and supports its potential role as a photosynthetic member of the BBD microbial community.
+
+The tetrathionate reduction pathway was identified in only one entry, `matabat.60`, with one of three enzyme families detected. MinPath did not retain this pathway in its minimal explanation, indicating that the evidence was insufficient to support the presence of the complete pathway.
+
+Importantly, tetrathionate reduction is not equivalent to sulphate reduction. Therefore, the MinPath result does not establish the presence of a complete sulphate-reduction pathway in `matabat.60` or in the other recovered bins.
+
+The Desulfobacterota-related bins are potential candidates for further investigation, but additional functional annotation targeting sulphate-reduction genes would be necessary to identify likely sulphate reducers.
+
+# Limitations and future directions
+
+Several limitations should be considered when interpreting the results. First, the relatively fragmented assembly and low completeness of many bins may have resulted in missing genomic regions and incomplete metabolic pathway predictions. Second, the high proportion of hypothetical proteins limited functional interpretation. Third, taxonomic classification and pathway inference indicate potential metabolic capabilities rather than confirming that these processes are actively occurring within the BBD mat.
+
+Further work could include improving the assembly through read polishing, refining genome bins using additional coverage and composition information, and performing targeted searches for genes associated with sulphate reduction and sulphide oxidation. Metatranscriptomic analysis would also help establish whether the identified metabolic pathways are actively expressed within the BBD microbial community (Sato et al., 2017; Hung et al., 2026).
+
+# References
+
+Chaumeil, P.-A., Mussig, A. J., Hugenholtz, P., & Parks, D. H. (2022). GTDB-Tk v2: Memory friendly classification with the Genome Taxonomy Database. *Bioinformatics, 38*(23), 5315–5316. https://doi.org/10.1093/bioinformatics/btac672
+
+Hung, J. Y., Cooke, I., Sato, Y., Miller, D. J., & Bourne, D. G. (2026). Microbial metabolism and disease virulence changes across day and night in coral black band disease lesions. *Environmental Microbiology*. https://doi.org/10.1111/1462-2920.70219
+
+Kang, D. D., Li, F., Kirton, E., Thomas, A., Egan, R., An, H., & Wang, Z. (2019). MetaBAT 2: An adaptive binning algorithm for robust and efficient genome reconstruction from metagenome assemblies. *PeerJ, 7*, e7359. https://doi.org/10.7717/peerj.7359
+
+Kolmogorov, M., Yuan, J., Lin, Y., & Pevzner, P. A. (2019). Assembly of long, error-prone reads using repeat graphs. *Nature Biotechnology, 37*, 540–546. https://doi.org/10.1038/s41587-019-0072-8
+
+Parks, D. H., Imelfort, M., Skennerton, C. T., Hugenholtz, P., & Tyson, G. W. (2015). CheckM: Assessing the quality of microbial genomes recovered from isolates, single cells, and metagenomes. *Genome Research, 25*(7), 1043–1055. https://doi.org/10.1101/gr.186072.114
+
+Sato, Y., Civiello, M., Bell, S. C., Willis, B. L., & Bourne, D. G. (2016). Integrated approach to understanding the onset and pathogenesis of black band disease in corals. *Environmental Microbiology, 18*(3), 752–765. https://doi.org/10.1111/1462-2920.13122
+
+Sato, Y., Ling, E. Y. S., Turaev, D., Laffy, P., Weynberg, K. D., Rattei, T., Willis, B. L., & Bourne, D. G. (2017). Unraveling the microbial processes of black band disease in corals through integrated genomics. *Scientific Reports, 7*, 40455. https://doi.org/10.1038/srep40455
+
+Seemann, T. (2014). Prokka: Rapid prokaryotic genome annotation. *Bioinformatics, 30*(14), 2068–2069. https://doi.org/10.1093/bioinformatics/btu153
+
+Wick, R. R., Schultz, M. B., Zobel, J., & Holt, K. E. (2015). Bandage: Interactive visualization of de novo genome assemblies. *Bioinformatics, 31*(20), 3350–3352. https://doi.org/10.1093/bioinformatics/btv383
+
+Ye, Y., & Doak, T. G. (2009). A parsimony approach to biological pathway reconstruction/inference for genomes and metagenomes. *PLoS Computational Biology, 5*(8), e1000465. https://doi.org/10.1371/journal.pcbi.1000465
+
+# Processing Log 
+
+## Assembly
 
 ```{r, child = "01_assembly.Rmd"}
 ```
 
-### Binning
+## Binning
 
 ```{r, child = "02_binning.Rmd"}
 ```
 
-### Bin quality
+## Bin quality
 
 ```{r, child = "03_bin_quality.Rmd"}
 ```
 
-### Taxonomy
+## Taxonomy
 
 ```{r, child = "04_taxonomy.Rmd"}
 ```
 
-### Gene annotation
+## Gene annotation
 
 ```{r, child = "05_gene_annotation.Rmd"}
 ```
 
-### Metabolic pathways
+## Metabolic pathways
 
 ```{r, child = "06_metabolic_pathways.Rmd"}
 ```

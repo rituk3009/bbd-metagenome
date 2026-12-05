@@ -1,7 +1,7 @@
 ---
 title: "BBD Metagenome: Metabolic Pathways"
-author: "Your Name"
-date: "`r Sys.Date()`"
+author: "Ritu Krishna Raju"
+date: "04/11/2026"
 output:
   github_document:
     html_preview: false
@@ -16,81 +16,159 @@ knitr::opts_hooks$set(engine = function(options) {
   options
 })
 ```
+### Background
+Metabolic pathway inference helps identify the potential metabolic capabilities of microorganisms within a metagenome. After functional annotation, predicted genes can be checked for Enzyme Commission (EC) number associated with known metabolic reactions.
 
+MinPath is used to infer metabolic pathways from the EC numvers adentified during Prokka annotation. It uses a parsimony based approach to identify the minimum set of pathways that can explain the observed enzyme functions. 
+
+Two metabolic pathways were investigated:
+1. **Photosynthesis light reactions (PWY-101):** This pathway includes the essential components of photosynthesis that occur during the light reactions, including Photosystem I and Photosystem II.
+2. **Superpathway of tetrathionate reduction (PWY-5360):** This pathway is associated with tetrathionate reduction.
+
+The pathway predictions were cross-checked with the taxonomic classifications from GTDB-Tk to see whether the inferred metabolic pathways were consistent with the taxonomy of the corresponding bins.
+
+### Objectives 
+The objectives of this step are:
+1. Prepare MinPath input files using EC numbers from Prokka annotations.
+2. Run MinPath on the selected metagenomic bins.
+3. Identify bins containing genes associated with photosynthesis light reactions (PWY-101).
+4. Identify bins containing genes associated with tetrathionate reduction (PWY-5360).
+5. Compare pathway predictions with the taxonomic classifications.
+
+### Methodology
+
+#### 1. Prepare working directory 
+Navigate to the `minpath` working directory.
 ```{bash}
 cd ~/bbd-metagenome/minpath
-
-#Inputs for minpath will be prepared for each bin based on the prokka .tsv file. Start by looking at the .tsv file for a single bin
+```
+#### 2. Preparing input files for MinPath
+Inputs for minpath will be prepared for each bin based on the prokka .tsv file. Start by looking at the .tsv file for a single bin.
+```{bash}
 head ../prokka/matabat.27/matabat.27.tsv
-#You should see 9 genes displayed. Many will be missing annotations (called hypothetical protein) but some will have a gene name (eg manA), an EC (Enzyme Commission) number (eg 5.3.1.8), a COG (Clusters of Orthologous Genes) id (eg COG1482) and a protein name (eg Mannose-6-phosphate isomerase ManA).
-
-#For input to minpath we only want to keep a unique ID for each gene (column 1) and its EC number (column 5). We can transform the tsv into this format using awk like this
+```
+For input to minpath we only want to keep a unique ID for each gene (column 1) and its EC number (column 5). We can transform the tsv into this format using `awk`
+```{bash}
 head ../prokka/matabat.27/matabat.27.tsv | awk -F '\t' '{print $1,$5}' # -F '\t' to tell awk that our input is tab separated
-
-#We also want to filter the output to only include lines with an EC number
+```
+We also want to filter the output to only include lines with an EC number.
+```{bash}
 head ../prokka/matabat.27/matabat.27.tsv | awk -F '\t' '$5{print $1,$5}'
-
-#we need to ensure that the output is tab separated and we also need to remove the header line
+```
+We need to ensure that the output is tab separated and we also need to remove the header line.
+```{bash}
 head ../prokka/matabat.27/matabat.27.tsv | awk -F '\t' '$5{OFS="\t";print $1,$5}' | grep -v '^locus'
-
-#This of course only processes the first 10 lines … we need to change head to cat to include all genes
+```
+This of course only processes the first 10 lines, we need to change `head` to `cat` to include all genes.
+```{bash}
 cat ../prokka/matabat.27/matabat.27.tsv | awk -F '\t' '$5{OFS="\t";print $1,$5}' | grep -v '^locus'
-
-# we send the output to a file so that it can be used as input to minpath
+```
+We send the output to a file so that it can be used as input to MinPath.
+```{bash}
 cat ../prokka/matabat.27/matabat.27.tsv | awk -F '\t' '$5{OFS="\t";print $1,$5}' | grep -v '^locus' > matabat.27.ec
-
-#run minpath on this file 
+```
+#### 3. Running minpath on an individual bin
+MinPath is first run on the example bin to generate a pathway report and detailed output file.
+```{bash}
 minpath -ec matabat.27.ec -report matabat.27.ec.report -details matabat.27.ec.details
-
 #Take a look at the top few lines of output
 head matabat.27.ec.report 
+```
+#### 4. Processing all selected bins
+After testing the procedure on one bin, the same procedure will be applied to all bins listed in `bbd_topbins.txt`.
 
-#prokka is done you can run the following code to prepare minpath inputs for all bins
+The first loop extracts gene identifiers and EC numbers from each annotation file and saves them as individual `.ec` files. 
+```{bash}
 while read bin;do 
   cat ../prokka/$bin/${bin}.tsv | awk -F '\t' '$5{printf("%s\t%s\n", $1,$5)}' | grep -v '^locus' > ${bin}.ec 
 done < ../checkm/bbd_topbins.txt
-#run minpath on every bin
+```
+The second loop runs MinPath on every prepared input file.
+```{bash}
 while read bin;do 
   minpath -ec ${bin}.ec -report ${bin}.ec.report -details ${bin}.ec.details
 done < ../checkm/bbd_topbins.txt
-
-#The first pathway is named photosynthesis light reactions and has the metacyc code PWY-101. This pathway includes the essential components of photosynthesis that occur in light, Photosystem I and Photosystem II.
-#Use the following command to search for this pathway across all the bins
-grep 'PWY-101' *.ec.report
-#fam-found: how many of the pathway’s enzymes (EC numbers) were found in that bin
-#fam0 (or a similar “total” field): how many enzymes the pathway has in total
-#naive: 1 if at least one gene from the pathway was found
-#minpath: 1 if MinPath kept the pathway in its minimal set, meaning the pathway is supported by enough genes to be considered present, not just a stray hit
-
-#Question 4.1
-##How many bins contain at least one gene from this pathway? 5
-##Which bin has all of the genes (ie a complete pathway)? matabat.31.ec
-##For which bins does minpath keep the pathway (minpath 1)? matabat.29.ec & matabat.31.ec
-
-#Cross reference your results with the output from gtdbtk to see the taxonomy of bins containing this pathway. 
-#Photosynthesis light reactions are expected in cyanobacteria and are rare elsewhere.
-#checkm results showed matabat.31 with cyanobacteria lineage, complete pathway..
-
-grep 'matabat.31' ../gtdbtk/gtdbtk.bac120.summary.tsv #the only cyanobacteria; Roseofilum reptotaenium_A
-grep 'matabat.29' ../gtdbtk/gtdbtk.bac120.summary.tsv #Vallitaleacea, Clostridia (family only)
-grep 'matabat.3' ../gtdbtk/gtdbtk.bac120.summary.tsv #Desulforegulaceae, Desulfobacterota (family only)
-grep 'matabat.45' ../gtdbtk/gtdbtk.bac120.summary.tsv #Flavobacteriaceae, genus DT-34 (no species)
-grep 'contig.118' ../gtdbtk/gtdbtk.bac120.summary.tsv #Bernardetiaceae, UBA2561 sp002340355
-#others may have had a single shared enzyme but they do not carry the oxygenic photosynthesis machinery in this pathway. 
-
-
-#second pathway is a little less obviously named. It is called superpathway of tetrathionate reduction and has metacyc code PWY-5360 
-grep 'PWY-5360' *.ec.report
-grep 'matabat.60' ../gtdbtk/gtdbtk.bac120.summary.tsv
-
-#Question 4.2
-##How many bins contain the pathway PWY-5360? 1
-##What order (in a taxonomic sense) do these bins belong to? Are they in the same family? Campylobacterales
-##How strong is the evidence that these bins really have this pathway? Look at the fam-found and minpath columns. Weak; 1 enzyme out of 3; minpath dropped the pathway from its minimal explanation, meaning the single hit is better accounted for by other pathways
 ```
-<!--
-Explain what this step does and why, and copy each command you ran into a
-bash chunk. R chunks run from the top of the repository.
--->
+## 5. Investigating photosynthesis light reactions (PWY-101)
+The first pathway we want to investigate is photosynthesis light reactions, identified by the MetaCyc pathway code `PWY-101`.
 
-Metabolic pathways inferred from the Prokka annotations with MinPath. Commands for this step were run in `minpath/`.
+This command searched all MinPath reports for this pathway. 
+```{bash}
+grep 'PWY-101' *.ec.report
+```
+The output fields are inetrpreted as follows:
+1. *fam-found*: tells you how many of the pathway’s enzymes (EC numbers) were found in that bin.
+2. *fam0* (or a similar “total” field): tells you how many enzymes the pathway has in total.
+3. *naive* : tells you if at least one gene from the pathway was found
+4. *minpath* : tells you if MinPath kept the pathway in its minimal set, meaning the pathway is supported by enough genes to be considered present, not just a stray hit.
+
+The results were compared with the GTDB-Tk taxonomy.
+```{bash}
+grep 'matabat.31' ../gtdbtk/gtdbtk.bac120.summary.tsv
+grep 'matabat.29' ../gtdbtk/gtdbtk.bac120.summary.tsv 
+grep 'matabat.3' ../gtdbtk/gtdbtk.bac120.summary.tsv 
+grep 'matabat.45' ../gtdbtk/gtdbtk.bac120.summary.tsv 
+grep 'contig.118' ../gtdbtk/gtdbtk.bac120.summary.tsv 
+```
+#### 6. Investigating tetrathionate reduction (PWY-5360)
+The second pathway we investigate is the superpathway of tetrathionate reduction, identified by the MetaCyc pathway code `PWY-5360`.
+```{bash}
+grep 'PWY-5360' *.ec.report
+#cross-check with GTDB-Tk
+grep 'matabat.60' ../gtdbtk/gtdbtk.bac120.summary.tsv
+```
+### Results
+#### 1. Photosynthesis light reactions (PWY-101)
+The search for `PWY-101` found 5 bins containing atleast one enzyme associated with photosynthesis light reactions. 
+
+| Bin | Enzymes found (fam-found) | Total enzymes (fam0) | MinPath retained |
+|---|---:|---:|---|
+| contig_118 | 1 | 4 | No |
+| matabat.29 | 1 | 4 | Yes |
+| matabat.3 | 1 | 4 | No |
+| matabat.31 | 4 | 4 | Yes |
+| matabat.45 | 1 | 4 | No |
+
+##### Question 4.1
+1. **How many bins contain at least one gene from this pathway?**  Five bins were identified in the output.
+2. **Which bin has all of the genes (ie a complete pathway)?** `matabat.31.ec` had all four of the pathway enzyme families. 
+3. **For which bins does MinPath keep the pathway (minpath=1)?** `matabat.29.ec` & `matabat.31.ec`
+
+The GTDB-Tk results showed the following taxonomic classifications:
+
+| Bin | GTDB-Tk classification |
+|---|---|
+| matabat.31 | Cyanobacteria; *Roseofilum reptotaenium_A* |
+| matabat.29 | Clostridia; Vallitaleaceae |
+| matabat.3 | Desulfobacterota; Desulforegulaceae |
+| matabat.45 | Bacteroidota; Flavobacteriaceae (DT-34) |
+| contig_118 | Bacteroidota; UBA2561 sp002340355 |
+
+#### 2. Superpathway of tetrathioinate reduction (PWY-5360)
+The search for `PWY-5360` found one bin containing an enzyme associated with this pathway.
+
+| Bin | Enzymes found (fam-found) | Total enzymes (fam0) | MinPath retained |
+|---|---:|---:|---|
+| matabat.60 | 1 | 3 | No |
+
+##### Question 4.2
+1. **How many bins contain the pathway PWY-5360?** One bin, `matabat.60`.
+2. **What order (in a taxonomic sense) do these bins belong to? Are they in the same family?** The bin was classified within the order Campylobacterales.
+3. **How strong is the evidence that these bins really have this pathway?** The evidence was weak. Only 1 enzyme out of 3 were identified, and minpath dropped the pathway from its minimal explanation.
+
+### Interpretation 
+#### 1. Photosynethesis light reactions
+The strongest evidence for photosynthesis light reactions was found in `matabat.31`, which contained all four enzyme families associated with patheway `PWY-101`. MinPath also retained this pathway in its minimal pathway explnation.
+
+the GTDB-Tk classification in=dentified this bith as *Roseofilum reptotaenium_A*, belonging to the phylum Cyanobacteria. This is consistent with the photosynthetic pathway prediction, as cyanobacteria are capable of oxygenic photosynthesis. 
+
+Although other entries contained atleast one ensyme associated with the pathway, these entries did not contain all four enzyme families. The presence of one enzyme does not confirm that the complete photosynthesis pathway is present. 
+
+#### 2. Tetrathionate reduction
+The superpathway of tetrathionate reduction was identified only in `matabat.60`. However, only one of the three associated enzyme families was detected and MinPath did not retain the pathway. 
+
+This indiicates weak evidence for the presence of the complete pathway. The single enzyme may be associated with another metabolic pathway rather than tetrathionate reduction specifically. 
+
+The GTDB-Tk classification placed this bin within *Campylobacterales*. However, taxonomic classification alone does not confirm the presence or activity of the tetrathionate reduction pathway. 
+
+Overall, these findings show how gene annotation, metabolic pathway inference and taxonomic classification can be used together to investigate potential functional capabilities of metagenomic bins. 

@@ -1,7 +1,7 @@
 ---
 title: "BBD Metagenome: Gene Annotation"
-author: "Your Name"
-date: "`r Sys.Date()`"
+author: "Ritu Krishna Raju"
+date: "04/11/2026"
 output:
   github_document:
     html_preview: false
@@ -16,33 +16,121 @@ knitr::opts_hooks$set(engine = function(options) {
   options
 })
 ```
+### Background
+After taxonoimic classification, gene prediction needs to be performed on the selected metagenome bins. 
 
+Prokka is a software tool used to annotate prokaryotic genomes. It identifies protein-coding sequences (CDSs), transfer RNA (tRNA) genes and ribosomal RNA (rRNA) genes, and assigns functional descriptions to predicted genes where possible. 
+
+This step helps find the potential functions encoded within the selected bins and provides information for further ananlysis.
+
+### Objectives 
+The objectives of this step are:
+1. Perform gene prediction and functional annotation using Prokka.
+2. Identify CDSs and RNA features.
+3. Examine functional descriptions assigned to predicted genes.
+4. Generate annotation files for metabolic pathway analysis.
+
+### Methodology
+
+#### 1. Prepare working directory
+Navigate to the `prokka` working directory
 ```{bash}
 cd ~/bbd-metagenome/prokka
-
-#running prokka for a single bin.
-#pick a test bin
+```
+#### 2. Testing Prokka on a single bin
+A test run on `matabat.27` to check if Prokka can successfully annotate an individual bin
+```{bash}
 cat ../checkm/bbd_topbins.txt #list bins
 bin=matabat.27
 prokka --cpus 2 --outdir $bin --prefix $bin  ../metabat/bins_bbd/${bin}.fa
-
-#if it works you should end up with a folder called metabat.5. List the contents of this folder
+#check if it worked 
 ls matabat.27
-#most interested in the .tsv file with the name of each gene and its inferred name and functional info 
-
-#ready to run prokka on all the metagenomes
-#new shell script `run_prokka.sh`
-#submit job 
-sbatch run_prokka.sh
-#jobid 565
-tail ../prokka/slurm-565.out
-#finished prokk ain last line
-#sacct completed in 35:59 mins
-
 ```
-<!--
-Explain what this step does and why, and copy each command you ran into a
-bash chunk. R chunks run from the top of the repository.
--->
+The .tsv file is the most useful since it contains information about the predicted genes and their inferred functional descriptions. 
 
-Gene prediction and annotation of the most complete bins with Prokka. Commands for this step were run in `prokka/`.
+#### 3. Running Prokka on all bins
+After successful testing, we can run Prokka on all bins.
+A SLURM script `run_prokka.sh` is created to run annotation across all bins in `bbd_topbins.txt`.
+```{bash}
+#!/bin/bash
+#SBATCH --time=90
+#SBATCH --cpus-per-task=2 --mem=2gb
+
+echo "Starting prokka in $(pwd) at $(date)"
+
+shopt -s expand_aliases
+alias prokka='apptainer run -B /pvol/:/pvol /pvol/data/sif/prokka.sif prokka'
+
+while read bin;do
+  prokka --cpus 2 --outdir $bin --prefix $bin "../metabat/bins_bbd/${bin}.fa";
+done < ../checkm/bbd_topbins.txt
+
+echo "Finished prokka in $(pwd) at $(date)"
+```
+The job is submitted using the `sbatch` command
+```{bash}
+sbatch run_prokka.sh
+```
+Job output is monitored using `tail` command
+```{bash}
+tail ../prokka/slurm-565.out
+```
+Completion status is checked using `sacct` command
+```{bash}
+sacct -j 565 --format=JobID,State,MaxRSS,Elapsed
+```
+Completed with a run time of 35 minutes and 59 seconds. 
+
+#### 4. Importing the Prokka annotation files
+The Prokka .tsv files are imported into R and combined into one dataset so that they can be examined together. 
+```{r}
+# Find all Prokka TSV files
+files <- list.files("prokka", pattern = "\\.tsv$",
+                    recursive = TRUE, full.names = TRUE)
+# Combine all files
+prokka <- do.call(rbind, lapply(files, read.delim))
+```
+#### 5. Counting genomic features
+The `ftype` column is used to count the different types of genomic features. 
+```{r}
+table(prokka$ftype)
+```
+#### 6. Identifying hypothetical and functionally annotated proteins
+The CDSs are selected using teh `ftype` column. The `product` column is used to differentiate between hypothetical proteins and other functional descriptions.
+```{r}
+# Select protein-coding sequences
+cds <- subset(prokka, ftype == "CDS")
+
+# Count hypothetical proteins
+sum(cds$product == "hypothetical protein")
+
+# Count functionally annotated proteins(not equal to hypothetical proteins)
+sum(cds$product != "hypothetical protein")
+```
+```{r}
+# Percentage of hypothetical proteins
+mean(cds$product == "hypothetical protein") * 100
+```
+### Results 
+
+Across the 15 annotated entries, Prokka identified the following genomic features:
+
+| Feature | Number identified |
+|---|---:|
+| Protein-coding sequences (CDS) | 21,179 |
+| tRNA | 246 |
+| rRNA | 21 |
+| CRISPR | 16 |
+| tmRNA | 7 |
+
+Of the 21,179 predicted protein-coding sequences:
+
+- 8,951 were assigned a functional product description.
+- 12,228 were classified as hypothetical proteins.
+
+Approximately 57.7% of the predicted CDSs were therefore classified as hypothetical proteins.
+
+### Interpretation
+Prokka was used to identify protein-coding sequences and RNA features across the selected metagenome bins. 
+
+The counts provide an idea of the genomic features identified during annotation. The distinction between hypothetical proteins and functionally annotated proteins shows how many predicted coding sequences could not be assigned a functional description. This represents the limitations of functional annotation and the presence of genes whose functions cannot be described. 
